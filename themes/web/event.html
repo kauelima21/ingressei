@@ -1,0 +1,115 @@
+{% extends "web/_base.html" %}
+
+{% block title %}{{ event.title }} - {{ CONF_SITE_NAME }}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://d3h1i1e6duqm3g.cloudfront.net/ingressei/web.css">
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="event-layout">
+            <div class="event-content">
+                <div class="breadcrumb">
+                    <a href="/"><span class="icon-home"></span> Eventos</a> / {{ event.title }}
+                </div>
+
+                {% if event.image_url %}
+                <img class="event-banner" src="{{ event.image_url }}" alt="{{ event.title }}" style="margin-bottom: 24px;">
+                {% else %}
+                <div class="event-banner" style="margin-bottom: 24px;"></div>
+                {% endif %}
+
+                <h1>{{ event.title }}</h1>
+
+                <div class="event-info">
+                    <span><span class="icon-calendar"></span> {{ event.date|format_date_full }}</span>
+                    <span><span class="icon-map-marker"></span> {{ event.street }}, {{ event.district }} - {{ event.city }}/{{ event.state }}</span>
+                </div>
+
+                {% if is_past_date(event.date) %}
+                <span class="badge badge-red" style="margin-bottom: 24px;"><span class="icon-clock-o"></span> Evento encerrado</span>
+                {% else %}
+                <span class="badge badge-green" style="margin-bottom: 24px;"><span class="icon-check"></span> Inscricoes abertas</span>
+                {% endif %}
+
+                {% if event.description %}
+                <div class="event-description">
+                    <h3 style="margin-bottom: 12px; font-size: 1.125rem;">Sobre o evento</h3>
+                    <p>{{ event.description }}</p>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="event-sidebar">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="sidebar-info">
+                            <span><span class="icon-calendar"></span> {{ event.date|format_date }}</span>
+                            <span><span class="icon-map-marker"></span> {{ event.city }}, {{ event.state }}</span>
+                        </div>
+
+                        {% if is_past_date(event.date) %}
+                        <button class="btn btn-green btn-lg btn-block" disabled>
+                            <span class="icon-clock-o"></span> Evento encerrado
+                        </button>
+                        {% elif is_owner %}
+                        <a href="/events/{{ event.id }}" class="btn btn-outline btn-lg btn-block">
+                            <span class="icon-cog"></span> Gerenciar evento
+                        </a>
+                        {% elif user and is_subscribed %}
+                        <button class="btn btn-green btn-lg btn-block" disabled>
+                            <span class="icon-check"></span> Voce ja esta inscrito
+                        </button>
+                        {% elif user %}
+                        <div x-data="{
+                            loading: false,
+                            subscribed: false,
+                            message: '',
+                            error: false,
+                            async subscribe() {
+                                this.loading = true;
+                                const res = await fetch('/events/{{ event.id }}/subscribe', { method: 'POST' });
+                                const data = await res.json();
+                                this.loading = false;
+
+                                if (res.ok) {
+                                    this.subscribed = true;
+                                    this.message = 'Inscricao realizada com sucesso!';
+                                } else {
+                                    this.error = true;
+                                    this.message = data.error?.message || 'Erro ao se inscrever.';
+                                }
+                            }
+                        }">
+                            <div class="alert alert-success" x-show="subscribed" x-text="message" x-cloak></div>
+                            <div class="alert alert-error" x-show="error" x-text="message" x-cloak></div>
+
+                            <button
+                                class="btn btn-green btn-lg btn-block"
+                                @click="subscribe()"
+                                :disabled="loading || subscribed"
+                                x-show="!subscribed"
+                            >
+                                <span x-show="!loading"><span class="icon-check"></span> Quero participar</span>
+                                <span x-show="loading">Inscrevendo...</span>
+                            </button>
+
+                            <button class="btn btn-green btn-lg btn-block" disabled x-show="subscribed" x-cloak>
+                                <span class="icon-check"></span> Inscrito
+                            </button>
+                        </div>
+                        {% else %}
+                        <a href="/auth/login" class="btn btn-green btn-lg btn-block">
+                            <span class="icon-check"></span> Quero participar
+                        </a>
+                        <p style="font-size: 0.8125rem; color: var(--text-muted); text-align: center;">
+                            Faca login para se inscrever neste evento
+                        </p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends "app/_base.html" %}
+
+{% block title %}Criar Evento - {{ CONF_SITE_NAME }}{% endblock %}
+
+{% block content %}
+    <div class="form-card">
+        <div class="breadcrumb">
+            <a href="/events"><span class="icon-calendar"></span> Meus Eventos</a> / Criar evento
+        </div>
+
+        <div class="section-header">
+            <h2><span class="icon-plus"></span> Criar evento</h2>
+        </div>
+
+        <div class="card">
+            <div class="card-body" x-data="{
+                loading: false,
+                error: '',
+                cepLoading: false,
+                street: '',
+                district: '',
+                city: '',
+                state: '',
+                async fetchAddress(e) {
+                    const cep = e.target.value.replace(/\D/g, '');
+                    if (cep.length !== 8) return;
+
+                    this.cepLoading = true;
+                    try {
+                        const res = await fetch('https://viacep.com.br/ws/' + cep + '/json/');
+                        const data = await res.json();
+                        if (!data.erro) {
+                            this.street = data.logradouro || '';
+                            this.district = data.bairro || '';
+                            this.city = data.localidade || '';
+                            this.state = data.uf || '';
+                        }
+                    } catch (err) {}
+                    this.cepLoading = false;
+                },
+                async submit(e) {
+                    this.error = '';
+                    this.loading = true;
+                    const form = e.target;
+                    const res = await fetch('/events', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            title: form.title.value,
+                            description: form.description.value,
+                            date: form.date.value,
+                            cep: form.cep.value,
+                            street: form.street.value,
+                            district: form.district.value,
+                            city: form.city.value,
+                            state: form.state.value,
+                        }),
+                    });
+                    const data = await res.json();
+                    this.loading = false;
+
+                    if (!res.ok) {
+                        this.error = data.error?.message || 'Erro ao criar evento.';
+                        return;
+                    }
+
+                    window.location.href = '/events/' + data.data.id;
+                }
+            }">
+                <div class="alert alert-error" x-show="error" x-text="error" x-cloak></div>
+
+                <form @submit.prevent="submit($event)">
+                    <div class="form-group">
+                        <label class="form-label" for="title">Titulo do evento</label>
+                        <input class="form-input" type="text" id="title" name="title" placeholder="Ex: Workshop de Python Avancado" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="description">Descricao</label>
+                        <textarea class="form-input" id="description" name="description" placeholder="Descreva o evento, o que sera abordado, publico-alvo..."></textarea>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="date">Data e hora</label>
+                            <input class="form-input" type="datetime-local" id="date" name="date" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="cep">CEP</label>
+                            <input class="form-input" type="text" id="cep" name="cep" placeholder="00000-000" maxlength="9" required @blur="fetchAddress($event)">
+                            <p class="form-hint" x-show="!cepLoading">Preencha o CEP para buscar o endereco</p>
+                            <p class="form-hint" x-show="cepLoading" x-cloak>Buscando endereco...</p>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="street">Rua</label>
+                            <input class="form-input" type="text" id="street" name="street" x-model="street" placeholder="Rua">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="district">Bairro</label>
+                            <input class="form-input" type="text" id="district" name="district" x-model="district" placeholder="Bairro">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="city">Cidade</label>
+                            <input class="form-input" type="text" id="city" name="city" x-model="city" placeholder="Cidade">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="state">Estado</label>
+                            <input class="form-input" type="text" id="state" name="state" x-model="state" placeholder="UF" maxlength="2">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-green btn-lg btn-block" :disabled="loading">
+                        <span x-show="!loading"><span class="icon-check"></span> Criar evento</span>
+                        <span x-show="loading">Criando evento...</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+{% endblock %}

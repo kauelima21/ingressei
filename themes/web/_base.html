@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ CONF_SITE_NAME }}{% endblock %}</title>
+    <link rel="stylesheet" href="https://d3h1i1e6duqm3g.cloudfront.net/icons.css">
+    <link rel="stylesheet" href="https://d3h1i1e6duqm3g.cloudfront.net/ingressei/base.css">
+    {% block head %}{% endblock %}
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header" x-data="{ menuOpen: false }">
+        <div class="container">
+            <a href="/" class="logo">{{ CONF_SITE_NAME }}</a>
+            <button class="nav-toggle" @click="menuOpen = !menuOpen">
+                <span class="icon-menu"></span>
+            </button>
+            <nav class="nav" :class="{ 'open': menuOpen }">
+                <a href="/" class="nav-link"><span class="icon-home"></span> Eventos</a>
+                {% if user %}
+                <a href="/events" class="nav-link"><span class="icon-calendar"></span> Meus Eventos</a>
+                <a href="/auth/logout" class="nav-link"><span class="icon-sign-out"></span> Sair</a>
+                {% else %}
+                <a href="/auth/login" class="nav-link"><span class="icon-sign-in"></span> Entrar</a>
+                <a href="/auth/register" class="btn btn-green btn-sm">Criar conta</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main content -->
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container text-center">
+            <p>{{ CONF_SITE_NAME }} &mdash; {{ CONF_SITE_TITLE }}</p>
+            <p class="mt-8">&copy; 2026 {{ CONF_SITE_NAME }}. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,93 @@
+{% extends "app/_base.html" %}
+
+{% block title %}Meus Eventos - {{ CONF_SITE_NAME }}{% endblock %}
+
+{% block content %}
+    <div x-data="{ tab: 'created' }">
+        <div class="section-header">
+            <h2><span class="icon-calendar"></span> Meus Eventos</h2>
+            <a href="/events/create" class="btn btn-green btn-sm"><span class="icon-plus"></span> Criar evento</a>
+        </div>
+
+        <div class="tabs">
+            <button class="tab" :class="{ 'active': tab === 'created' }" @click="tab = 'created'">
+                <span class="icon-star"></span> Criados por mim
+            </button>
+            <button class="tab" :class="{ 'active': tab === 'subscribed' }" @click="tab = 'subscribed'">
+                <span class="icon-check"></span> Inscritos
+            </button>
+        </div>
+
+        <!-- Created events -->
+        <div x-show="tab === 'created'">
+            {% if created_events %}
+            <div class="grid grid-3">
+                {% for event in created_events %}
+                <div class="card">
+                    {% if event.image_url %}
+                    <img class="card-banner" src="{{ event.image_url }}" alt="{{ event.title }}">
+                    {% else %}
+                    <div class="card-banner"></div>
+                    {% endif %}
+                    <div class="card-body">
+                        <h3><a href="/events/{{ event.id }}">{{ event.title }}</a></h3>
+                        <div class="card-meta">
+                            <span><span class="icon-calendar"></span> {{ event.date|format_date }}</span>
+                            <span><span class="icon-map-marker"></span> {{ event.city }}, {{ event.state }}</span>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        {% if is_past_date(event.date) %}
+                        <span class="badge badge-red"><span class="icon-clock-o"></span> Encerrado</span>
+                        {% else %}
+                        <span class="badge badge-green"><span class="icon-check"></span> Ativo</span>
+                        {% endif %}
+                        <a href="/events/{{ event.id }}" class="btn btn-outline btn-sm">Gerenciar</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <span class="icon-calendar"></span>
+                <p>Voce ainda nao criou nenhum evento.</p>
+                <a href="/events/create" class="btn btn-green mt-16"><span class="icon-plus"></span> Criar primeiro evento</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Subscribed events -->
+        <div x-show="tab === 'subscribed'">
+            {% if subscribed_events %}
+            <div class="grid grid-3">
+                {% for event in subscribed_events %}
+                <div class="card">
+                    {% if event.image_url %}
+                    <img class="card-banner" src="{{ event.image_url }}" alt="{{ event.title }}">
+                    {% else %}
+                    <div class="card-banner"></div>
+                    {% endif %}
+                    <div class="card-body">
+                        <h3><a href="/events/{{ event.id }}/view">{{ event.title }}</a></h3>
+                        <div class="card-meta">
+                            <span><span class="icon-calendar"></span> {{ event.date|format_date }}</span>
+                            <span><span class="icon-map-marker"></span> {{ event.city }}, {{ event.state }}</span>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <span class="badge badge-green"><span class="icon-check"></span> Inscrito</span>
+                        <a href="/events/{{ event.id }}/view" class="btn btn-outline btn-sm">Ver detalhes</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <span class="icon-calendar"></span>
+                <p>Voce ainda nao se inscreveu em nenhum evento.</p>
+                <a href="/" class="btn btn-outline mt-16"><span class="icon-search"></span> Explorar eventos</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

@@ -5,6 +5,7 @@ import os
 USERS_TABLE = os.getenv("USERS_TABLE")
 EVENTS_TABLE = os.getenv("EVENTS_TABLE")
 SUBSCRIPTIONS_TABLE = os.getenv("SUBSCRIPTIONS_TABLE")
+SESSIONS_TABLE = os.getenv("SESSIONS_TABLE")
 
 # --- COGNITO ENVS ---
 COGNITO_CLIENT_ID = os.getenv("COGNITO_CLIENT_ID")
@@ -23,6 +24,7 @@ CONF_SITE_ADDR_ZIPCODE = "46238-755"
 # --- VIEW ---
 __DIR__ = os.path.dirname(os.path.abspath(__file__))
 CONF_VIEW_PATH = os.path.join(__DIR__, "../../shared/views")
+CONF_THEMES_PATH = os.path.join(__DIR__, "../../themes")
 
 # --- MAIL ---
 CONF_MAIL_SENDER = {

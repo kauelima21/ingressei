@@ -1,0 +1,114 @@
+{% extends "app/_base.html" %}
+
+{% block title %}{{ event.title }} - {{ CONF_SITE_NAME }}{% endblock %}
+
+{% block content %}
+    <div class="breadcrumb">
+        <a href="/events"><span class="icon-calendar"></span> Meus Eventos</a> / {{ event.title }}
+    </div>
+
+    <!-- Banner -->
+    <div class="event-banner-mgmt" x-data="{
+        uploading: false,
+        async upload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            this.uploading = true;
+            const form = new FormData();
+            form.append('file', file);
+            const res = await fetch('/events/{{ event.id }}/uploads', { method: 'POST', body: form });
+            this.uploading = false;
+            if (res.ok) location.reload();
+        }
+    }" {% if event.image_url %}style="background-image: url('{{ event.image_url }}'); background-size: cover; background-position: center;"{% endif %}>
+        <form class="banner-upload">
+            <label class="btn btn-green btn-sm" style="cursor: pointer;">
+                <span class="icon-camera"></span>
+                <span x-show="!uploading">Alterar banner</span>
+                <span x-show="uploading">Enviando...</span>
+                <input type="file" accept="image/*" style="display: none;" @change="upload($event)">
+            </label>
+        </form>
+    </div>
+
+    <!-- Event header -->
+    <div class="event-header">
+        <div>
+            <h1>{{ event.title }}</h1>
+            {% if is_past_date(event.date) %}
+            <span class="badge badge-red" style="margin-top: 8px;"><span class="icon-clock-o"></span> Encerrado</span>
+            {% else %}
+            <span class="badge badge-green" style="margin-top: 8px;"><span class="icon-check"></span> Ativo</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Event info -->
+    <div class="event-info-grid">
+        <span><span class="icon-calendar"></span> {{ event.date|format_date_full }}</span>
+        <span><span class="icon-map-marker"></span> {{ event.street }}, {{ event.district }} - {{ event.city }}/{{ event.state }}</span>
+        <span><span class="icon-tag"></span> CEP: {{ event.cep }}</span>
+        {% if event.created_at %}
+        <span><span class="icon-clock-o"></span> Criado em {{ event.created_at|format_date_short }}</span>
+        {% endif %}
+    </div>
+
+    <!-- Stats -->
+    <div class="event-stats">
+        <div class="stat-card">
+            <div class="stat-number">{{ meta.total }}</div>
+            <div class="stat-label">Inscritos</div>
+        </div>
+    </div>
+
+    <!-- Subscribers -->
+    <div class="card mt-32">
+        <div class="card-body">
+            <div class="section-header">
+                <h2><span class="icon-user"></span> Inscritos</h2>
+                <div class="flex gap-8">
+                    <a href="/events/{{ event.id }}/subscribers/export" class="btn btn-yellow btn-sm">
+                        <span class="icon-download"></span> Exportar CSV
+                    </a>
+                </div>
+            </div>
+
+            {% if subscribers %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Nome</th>
+                        <th>Email</th>
+                        <th>Inscrito em</th>
+                    </tr>
+                </thead>
+                <tbody id="subscribers-list">
+                    {% for sub in subscribers %}
+                    <tr>
+                        <td>{{ sub.first_name }} {{ sub.last_name }}</td>
+                        <td>{{ sub.email }}</td>
+                        <td>{{ sub.created_at|format_date_short }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if meta.last_key %}
+            <div class="load-more">
+                <a
+                    class="btn btn-outline btn-sm"
+                    href="/events/{{ event.id }}?last_page={{ meta.last_key }}"
+                >
+                    Carregar mais
+                </button>
+            </div>
+            {% endif %}
+            {% else %}
+            <div class="empty-state">
+                <span class="icon-user"></span>
+                <p>Nenhum inscrito ainda.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

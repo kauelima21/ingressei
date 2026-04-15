@@ -1,0 +1,68 @@
+{% extends "web/_base.html" %}
+
+{% block title %}Confirmar conta - {{ CONF_SITE_NAME }}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://d3h1i1e6duqm3g.cloudfront.net/ingressei/auth.css">
+{% endblock %}
+
+{% block content %}
+    <div class="auth-container">
+        <div class="auth-card" x-data="{
+            loading: false,
+            error: '',
+            success: false,
+            async submit(e) {
+                this.error = '';
+                this.loading = true;
+                const form = e.target;
+                const res = await fetch('/auth/confirm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: form.email.value,
+                        code: form.code.value,
+                    }),
+                });
+                this.loading = false;
+
+                if (!res.ok) {
+                    const data = await res.json();
+                    this.error = data.error?.message || 'Erro ao confirmar conta.';
+                    return;
+                }
+
+                this.success = true;
+                setTimeout(() => window.location.href = '/auth/login', 2000);
+            }
+        }">
+            <h1><span class="icon-envelope"></span> Confirmar conta</h1>
+            <p class="subtitle">Enviamos um codigo de verificacao para o seu email</p>
+
+            <div class="alert alert-error" x-show="error" x-text="error" x-cloak></div>
+            <div class="alert alert-success" x-show="success" x-cloak>Conta confirmada! Redirecionando...</div>
+
+            <form @submit.prevent="submit($event)" x-show="!success">
+                <div class="form-group">
+                    <label class="form-label" for="email">Email</label>
+                    <input class="form-input" type="email" id="email" name="email" placeholder="seu@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="code">Codigo de verificacao</label>
+                    <input class="form-input code-input" type="text" id="code" name="code" placeholder="000000" maxlength="6" required>
+                    <p class="form-hint">Digite o codigo de 6 digitos enviado para seu email</p>
+                </div>
+
+                <button type="submit" class="btn btn-green btn-lg btn-block" :disabled="loading">
+                    <span x-show="!loading"><span class="icon-check"></span> Confirmar</span>
+                    <span x-show="loading">Confirmando...</span>
+                </button>
+            </form>
+
+            <div class="auth-footer">
+                <p>Ja confirmou? <a href="/auth/login">Entrar</a></p>
+            </div>
+        </div>
+    </div>
+{% endblock %}

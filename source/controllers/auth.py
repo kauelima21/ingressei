@@ -1,31 +1,52 @@
 from router.contracts.http import Request, Response
 
 from source.contracts.auth import SignUpDTO, ConfirmSignUpDTO, SignInDTO, RefreshTokenDTO
+from source.core.controller import Controller
 from source.core.exceptions import ValidationException, NotFoundException
+from source.models.auth import Auth as AuthModel
+from source.models.session import Session, SESSION_TTL
 from source.models.user import User
-from source.support.authentication import Authentication
 from source.support.helpers import passwords_match, load_schema
 
 
-class Auth:
-    @staticmethod
-    def sign_in(req: Request, res: Response):
+class Auth(Controller):
+    def __init__(self) -> None:
+        super().__init__()
+
+    # --- PAGES ---
+
+    def login(self, req: Request, res: Response):
+        return res.html(self.render(req,"web/login.html"))
+
+    def register(self, req: Request, res: Response):
+        return res.html(self.render(req,"web/register.html"))
+
+    def confirm_page(self, req: Request, res: Response):
+        return res.html(self.render(req,"web/confirm.html"))
+
+    # --- API ---
+
+    def sign_in(self, req: Request, res: Response):
         data = load_schema(SignInDTO, req.body)
         if not data:
             raise ValidationException("Preencha os campos corretamente.")
 
-        auth = Authentication().sign_in(data.email, data.password)
+        auth = AuthModel().sign_in(data.email, data.password)
         if auth.error():
             raise ValidationException(str(auth.error()))
 
-        return res.json({
-            "access_token": auth.id_token,
-            "refresh_token": auth.refresh_token,
-            "expires_in": auth.expires_in,
-        })
+        user_from_cognito = auth.find_user(data.email).user_attributes()
+        user_id = int(user_from_cognito["user_id"])
 
-    @staticmethod
-    def sign_up(req: Request, res: Response):
+        session = Session.create_for_user(user_id)
+        if session.fail():
+            raise ValidationException(f"Erro ao criar sessão: {session.fail().message}")
+
+        return (res
+                .cookie(f"session_id={session.id}; Path=/; Max-Age={SESSION_TTL}; SameSite=Lax; Secure; HttpOnly")
+                .json({"message": "Login realizado com sucesso."}))
+
+    def sign_up(self, req: Request, res: Response):
         data = load_schema(SignUpDTO, req.body)
         if not data:
             raise ValidationException("Preencha os campos corretamente.")
@@ -47,7 +68,7 @@ class Auth:
         if user.fail():
             raise ValidationException(user.fail().message)
 
-        auth = Authentication().sign_up(user.email, password, {"user_id": user.id, "first_name": user.first_name})
+        auth = AuthModel().sign_up(user.email, password, {"user_id": user.id, "first_name": user.first_name})
         if auth.error():
             user.destroy()
             raise ValidationException(str(auth.error()))
@@ -56,18 +77,17 @@ class Auth:
         user.save()
         if user.fail():
             user.destroy()
-            Authentication().delete_user(user.email)
+            AuthModel().delete_user(user.email)
             raise ValidationException("Erro ao finalizar o cadastro, tente novamente.")
 
         return res.status(201).json({"id": user.id})
 
-    @staticmethod
-    def confirm(req: Request, res: Response):
+    def confirm(self, req: Request, res: Response):
         data = load_schema(ConfirmSignUpDTO, req.body)
         if not data:
             raise ValidationException("Preencha os campos corretamente.")
 
-        auth = Authentication()
+        auth = AuthModel()
         auth.confirm_account(data.email, data.code)
         if auth.error():
             raise ValidationException(str(auth.error()))
@@ -86,17 +106,22 @@ class Auth:
 
         return res.status(204).send(None)
 
-    @staticmethod
-    def refresh(req: Request, res: Response):
-        data = load_schema(RefreshTokenDTO, req.body)
-        if not data:
-            raise ValidationException("Preencha os campos corretamente.")
+    def logout(self, req: Request, res: Response):
+        cookie_header = req.headers.get("cookie", "")
+        cookies = dict(
+            pair.strip().split("=", 1)
+            for pair in cookie_header.split(";")
+            if "=" in pair
+        )
 
-        auth = Authentication().refresh(data.refresh_token)
-        if auth.error():
-            raise ValidationException(str(auth.error()))
+        session_id = cookies.get("session_id")
+        if session_id:
+            session = Session.find_by_id(session_id)
+            if session:
+                session.revoke()
 
-        return res.json({
-            "access_token": auth.id_token,
-            "expires_in": auth.expires_in,
-        })
+        return (res
+                .status(302)
+                .cookie("session_id=; Path=/; Max-Age=0; HttpOnly")
+                .set("Location", "/auth/login")
+                .send(""))

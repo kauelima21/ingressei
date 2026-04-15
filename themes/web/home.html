@@ -1,0 +1,74 @@
+{% extends "web/_base.html" %}
+
+{% block title %}{{ CONF_SITE_NAME }} - {{ CONF_SITE_TITLE }}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://d3h1i1e6duqm3g.cloudfront.net/ingressei/web.css">
+{% endblock %}
+
+{% block content %}
+    <!-- Hero -->
+    <section class="hero">
+        <div class="container">
+            <h1>Encontre e participe dos melhores eventos</h1>
+            <p>{{ CONF_SITE_TITLE }}</p>
+            <div class="hero-actions">
+                <a href="/auth/register" class="btn btn-white"><span class="icon-user-plus"></span> Criar conta gratis</a>
+                <a href="#eventos" class="btn btn-ghost"><span class="icon-search"></span> Explorar eventos</a>
+            </div>
+            <div class="stats">
+                <div class="stat">
+                    <div class="stat-number">{{ meta.total }}+</div>
+                    <div class="stat-label">Eventos criados</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Event listing -->
+    <section class="section" id="eventos">
+        <div class="container">
+            <div class="section-header">
+                <h2><span class="icon-calendar"></span> Proximos eventos</h2>
+            </div>
+
+            <div class="grid grid-3" id="event-list">
+                {% for event in events %}
+                <div class="card">
+                    {% if event.image_url %}
+                    <img class="card-banner" src="{{ event.image_url }}" alt="{{ event.title }}">
+                    {% else %}
+                    <div class="card-banner"></div>
+                    {% endif %}
+                    <div class="card-body">
+                        <h3><a href="/events/{{ event.id }}/view">{{ event.title }}</a></h3>
+                        <div class="card-meta">
+                            <span><span class="icon-calendar"></span> {{ event.date|format_date }}</span>
+                            <span><span class="icon-map-marker"></span> {{ event.city }}, {{ event.state }}</span>
+                        </div>
+                        {% if event.description %}
+                        <p style="font-size: 0.875rem; color: var(--text-secondary);">{{ event.description[:100] }}{% if event.description|length > 100 %}...{% endif %}</p>
+                        {% endif %}
+                    </div>
+                    <div class="card-footer">
+                        {% if is_past_date(event.date) %}
+                        <span class="badge badge-red"><span class="icon-clock-o"></span> Encerrado</span>
+                        {% else %}
+                        <span class="badge badge-green"><span class="icon-check"></span> Aberto</span>
+                        {% endif %}
+                        <a href="/events/{{ event.id }}/view" class="btn btn-outline btn-sm">Ver detalhes</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            {% if meta.last_key %}
+            <div class="load-more">
+                <a href="/?last_page={{ meta.last_key }}" class="btn btn-outline">
+                    <span class="icon-plus"></span> Carregar mais eventos
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+{% endblock %}
