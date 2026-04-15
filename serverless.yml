@@ -26,6 +26,7 @@ provider:
     USERS_TABLE: ${self:service}_users_${self:provider.stage}
     EVENTS_TABLE: ${self:service}_events_${self:provider.stage}
     SUBSCRIPTIONS_TABLE: ${self:service}_subscriptions_${self:provider.stage}
+    SESSIONS_TABLE: ${self:service}_sessions_${self:provider.stage}
     SEQUENCES_TABLE: ${self:service}_dynolayer_sequences_${self:provider.stage}
 
 package:
@@ -95,6 +96,7 @@ functions:
       patterns:
         - source/**
         - shared/**
+        - themes/**
     iam:
       role:
         statements:
@@ -126,6 +128,7 @@ functions:
               - dynamodb:PutItem
               - dynamodb:DescribeTable
               - dynamodb:BatchGetItem
+              - dynamodb:DeleteItem
             Resource:
               - !GetAtt DynoLayerSequencesTable.Arn
               - !GetAtt UsersTable.Arn
@@ -133,8 +136,36 @@ functions:
               - !Sub "${EventsTable.Arn}/index/*"
               - !GetAtt SubscriptionsTable.Arn
               - !Sub "${SubscriptionsTable.Arn}/index/*"
+              - !GetAtt SessionsTable.Arn
 
     events:
+      # PAGES
+      - httpApi:
+          path: /
+          method: GET
+      - httpApi:
+          path: /auth/login
+          method: GET
+      - httpApi:
+          path: /auth/register
+          method: GET
+      - httpApi:
+          path: /auth/confirm
+          method: GET
+      - httpApi:
+          path: /events/{event_id}/view
+          method: GET
+      - httpApi:
+          path: /events
+          method: GET
+      - httpApi:
+          path: /events/create
+          method: GET
+      - httpApi:
+          path: /events/{event_id}
+          method: GET
+
+      # API
       - httpApi:
           path: /auth/sign-up
           method: POST
@@ -145,39 +176,20 @@ functions:
           path: /auth/confirm
           method: POST
       - httpApi:
-          path: /auth/refresh
-          method: POST
-      - httpApi:
-          path: /events
+          path: /auth/logout
           method: GET
       - httpApi:
           path: /events
           method: POST
-          authorizer:
-            name: cognitoUserPoolAuthorizer
-      - httpApi:
-          path: /events/{event_id}
-          method: GET
       - httpApi:
           path: /events/{event_id}/subscribe
           method: POST
-          authorizer:
-            name: cognitoUserPoolAuthorizer
-      - httpApi:
-          path: /events/{event_id}/subscribers
-          method: GET
-          authorizer:
-            name: cognitoUserPoolAuthorizer
       - httpApi:
           path: /events/{event_id}/subscribers/export
           method: GET
-          authorizer:
-            name: cognitoUserPoolAuthorizer
       - httpApi:
           path: /events/{event_id}/uploads
           method: POST
-          authorizer:
-            name: cognitoUserPoolAuthorizer
 
 resources:
   Resources:
@@ -190,6 +202,19 @@ resources:
           - { AttributeName: entity, KeyType: HASH }
         AttributeDefinitions:
           - { AttributeName: entity, AttributeType: S }
+
+    SessionsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}_sessions_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        KeySchema:
+          - { AttributeName: id, KeyType: HASH }
+        AttributeDefinitions:
+          - { AttributeName: id, AttributeType: S }
+        TimeToLiveSpecification:
+          AttributeName: expires_at
+          Enabled: true
 
     UsersTable:
       Type: AWS::DynamoDB::Table
