@@ -1,0 +1,10 @@
+{% extends "email/_theme.html" %}
+
+{% block content %}
+<h2>Seja bem-vindo(a) ao {{ CONF_SITE_NAME }} {{ first_name }}. Vamos confirmar seu cadastro?</h2>
+<p>
+    Ainda há um pequeno passo que você precisa completar antes de criar sua conta. Por favor,
+    use este código para confirmar o seu e-mail.
+</p>
+<p class="code">{{ confirmation_code }}</p>
+{% endblock %}

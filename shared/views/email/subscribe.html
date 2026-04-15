@@ -1,0 +1,12 @@
+{% extends "email/_theme.html" %}
+
+{% block content %}
+<h2>Inscrição confirmada para o evento {{ event["title"] }}</h2>
+<p>Olá, {{ first_name }},</p>
+<p>
+    Passando para avisar que a sua inscrição no evento {{ event["title"] }} foi confirmada!
+</p>
+<p>Horário: {{ event["date"] }}</p>
+<p>Endereço: {{ event["address"] }}</p>
+
+{% endblock %}

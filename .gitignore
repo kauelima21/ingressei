@@ -1,0 +1,11 @@
+.venv/
+.serverless/
+.pytest_cache/
+__pycache__/
+
+.idea/
+.vscode/
+
+node_modules/
+
+.env

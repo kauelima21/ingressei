@@ -1,0 +1,331 @@
+org: kauelima21
+
+service: ingressei
+
+provider:
+  name: aws
+  runtime: python3.12
+  architecture: arm64
+  region: ${opt:region, "sa-east-1"}
+  stage: ${opt:stage, "dev"}
+  logRetentionInDays: 1
+  httpApi:
+    cors: true
+    authorizers:
+      cognitoUserPoolAuthorizer:
+        type: jwt
+        identitySource: $request.header.Authorization
+        issuerUrl: !GetAtt EventTrackerUserPool.ProviderURL
+        audience:
+          - !Ref EventTrackerUserPoolClient
+  environment:
+    COGNITO_CLIENT_ID: !Ref EventTrackerUserPoolClient
+    COGNITO_USER_POOL_ID: !Ref EventTrackerUserPool
+    MAIL_QUEUE_URL: !Ref EventTrackerMailQueue
+    S3_BUCKET: !Ref EventTrackerBucket
+    USERS_TABLE: ${self:service}_users_${self:provider.stage}
+    EVENTS_TABLE: ${self:service}_events_${self:provider.stage}
+    SUBSCRIPTIONS_TABLE: ${self:service}_subscriptions_${self:provider.stage}
+    SEQUENCES_TABLE: ${self:service}_dynolayer_sequences_${self:provider.stage}
+
+package:
+  individually: true
+  exclude:
+    - "**"
+
+custom:
+  pythonRequirements:
+    useUv: true
+    installer: uv
+    slim: true
+    noDeploy:
+      - boto3
+      - botocore
+      - s3transfer
+      - jmespath
+      - urllib3
+      - python-dateutil
+      - six
+
+functions:
+  sendEmail:
+    name: ${self:service}_send_email_${self:provider.stage}
+    handler: services/send_email.handler
+    memorySize: 256
+    timeout: 20
+    package:
+      include:
+        - services/send_email.py
+        - source/core/**
+        - source/support/**
+    iam:
+      role:
+        statements:
+          - Effect: Allow
+            Action:
+              - ses:SendEmail
+            Resource: "*"
+    events:
+      - sqs:
+          arn: !GetAtt EventTrackerMailQueue.Arn
+          batchSize: 10
+          functionResponseType: ReportBatchItemFailures
+
+  cognitoCustomMessage:
+    name: ${self:service}_cognito_custom_message_${self:provider.stage}
+    handler: services/cognito_custom_message.handler
+    memorySize: 128
+    timeout: 5
+    package:
+      include:
+        - services/cognito_custom_message.py
+        - shared/views/email/**
+        - source/core/**
+    events:
+      - cognitoUserPool:
+          pool: ${self:service}_user_pool_${self:provider.stage}
+          trigger: CustomMessage
+          existing: true
+          forceDeploy: true
+
+  index:
+    name: ${self:service}_index_${self:provider.stage}
+    handler: source/index.handler
+    package:
+      patterns:
+        - source/**
+        - shared/**
+    iam:
+      role:
+        statements:
+          - Effect: Allow
+            Action:
+              - sqs:SendMessage
+            Resource:
+              !GetAtt EventTrackerMailQueue.Arn
+
+          - Effect: Allow
+            Action:
+              - cognito-idp:AdminGetUser
+              - cognito-idp:AdminDeleteUser
+            Resource:
+              !GetAtt EventTrackerUserPool.Arn
+
+          - Effect: Allow
+            Action:
+              - s3:PutObject
+            Resource:
+              !Sub "${EventTrackerBucket.Arn}/*"
+
+          - Effect: Allow
+            Action:
+              - dynamodb:Scan
+              - dynamodb:Query
+              - dynamodb:UpdateItem
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:DescribeTable
+              - dynamodb:BatchGetItem
+            Resource:
+              - !GetAtt DynoLayerSequencesTable.Arn
+              - !GetAtt UsersTable.Arn
+              - !GetAtt EventsTable.Arn
+              - !Sub "${EventsTable.Arn}/index/*"
+              - !GetAtt SubscriptionsTable.Arn
+              - !Sub "${SubscriptionsTable.Arn}/index/*"
+
+    events:
+      - httpApi:
+          path: /auth/sign-up
+          method: POST
+      - httpApi:
+          path: /auth/sign-in
+          method: POST
+      - httpApi:
+          path: /auth/confirm
+          method: POST
+      - httpApi:
+          path: /auth/refresh
+          method: POST
+      - httpApi:
+          path: /events
+          method: GET
+      - httpApi:
+          path: /events
+          method: POST
+          authorizer:
+            name: cognitoUserPoolAuthorizer
+      - httpApi:
+          path: /events/{event_id}
+          method: GET
+      - httpApi:
+          path: /events/{event_id}/subscribe
+          method: POST
+          authorizer:
+            name: cognitoUserPoolAuthorizer
+      - httpApi:
+          path: /events/{event_id}/subscribers
+          method: GET
+          authorizer:
+            name: cognitoUserPoolAuthorizer
+      - httpApi:
+          path: /events/{event_id}/subscribers/export
+          method: GET
+          authorizer:
+            name: cognitoUserPoolAuthorizer
+      - httpApi:
+          path: /events/{event_id}/uploads
+          method: POST
+          authorizer:
+            name: cognitoUserPoolAuthorizer
+
+resources:
+  Resources:
+    DynoLayerSequencesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}_dynolayer_sequences_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        KeySchema:
+          - { AttributeName: entity, KeyType: HASH }
+        AttributeDefinitions:
+          - { AttributeName: entity, AttributeType: S }
+
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}_users_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        KeySchema:
+          - { AttributeName: id, KeyType: HASH }
+        AttributeDefinitions:
+          - { AttributeName: id, AttributeType: N }
+
+    EventsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}_events_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        KeySchema:
+          - { AttributeName: id, KeyType: HASH }
+#          - { AttributeName: created_at, KeyType: RANGE }
+        AttributeDefinitions:
+          - { AttributeName: id, AttributeType: N }
+          - { AttributeName: created_at, AttributeType: S }
+          - { AttributeName: creator_id, AttributeType: N }
+        GlobalSecondaryIndexes:
+          - IndexName: creator-index
+            KeySchema:
+              - { AttributeName: creator_id, KeyType: HASH }
+              - { AttributeName: created_at, KeyType: RANGE }
+            Projection:
+              ProjectionType: ALL
+
+    SubscriptionsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}_subscriptions_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        KeySchema:
+          - { AttributeName: id, KeyType: HASH }
+        AttributeDefinitions:
+          - { AttributeName: id, AttributeType: N }
+          - { AttributeName: user_id, AttributeType: N }
+          - { AttributeName: event_id, AttributeType: N }
+          - { AttributeName: created_at, AttributeType: S }
+        GlobalSecondaryIndexes:
+          - IndexName: user-index
+            KeySchema:
+              - { AttributeName: user_id, KeyType: HASH }
+              - { AttributeName: created_at, KeyType: RANGE }
+            Projection:
+              ProjectionType: ALL
+          - IndexName: event-index
+            KeySchema:
+              - { AttributeName: event_id, KeyType: HASH }
+              - { AttributeName: created_at, KeyType: RANGE }
+            Projection:
+              ProjectionType: ALL
+
+    EventTrackerUserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: ${self:service}_user_pool_${self:provider.stage}
+        MfaConfiguration: OFF
+        AutoVerifiedAttributes:
+          - email
+        UsernameAttributes:
+          - email
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 8
+            RequireLowercase: true
+            RequireUppercase: true
+            RequireNumbers: true
+            RequireSymbols: true
+        Schema:
+          - Name: user_id
+            AttributeDataType: Number
+          - Name: first_name
+            AttributeDataType: String
+
+    EventTrackerUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: ${self:service}_user_pool_client_${self:provider.stage}
+        UserPoolId: !Ref EventTrackerUserPool
+        ExplicitAuthFlows:
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+        AccessTokenValidity: 3
+        RefreshTokenValidity: 30
+        TokenValidityUnits:
+          AccessToken: hours
+          RefreshToken: days
+
+    EventTrackerBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:service}-${self:provider.stage}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: false
+          BlockPublicPolicy: false
+          IgnorePublicAcls: false
+          RestrictPublicBuckets: false
+        CorsConfiguration:
+          CorsRules:
+            - AllowedHeaders:
+                - "*"
+              AllowedMethods:
+                - PUT
+              AllowedOrigins:
+                - "*"
+              MaxAge: 3600
+
+    EventTrackerBucketPolicy:
+      Type: AWS::S3::BucketPolicy
+      Properties:
+        Bucket: !Ref EventTrackerBucket
+        PolicyDocument:
+          Statement:
+            - Effect: Allow
+              Principal: "*"
+              Action:
+                - s3:GetObject
+              Resource: !Sub "${EventTrackerBucket.Arn}/*"
+
+    EventTrackerMailQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: ${self:service}_mail_queue_${self:provider.stage}
+        VisibilityTimeout: 20
+        ReceiveMessageWaitTimeSeconds: 20
+        RedrivePolicy:
+          maxReceiveCount: 2
+          deadLetterTargetArn: !GetAtt EventTrackerMailDeadLetter.Arn
+
+    EventTrackerMailDeadLetter:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: ${self:service}_mail_dead_letter_${self:provider.stage}
+        MessageRetentionPeriod: 172800 # 14 days
